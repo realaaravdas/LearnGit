@@ -39,7 +39,7 @@ go run .\cmd\server
 
 ## Deployment
 
-LearnGit is hosted on Cloudflare Pages at <https://learngit-4m3.pages.dev>. Every push to `main` builds and deploys automatically.
+LearnGit is hosted on Cloudflare Pages at <https://learngit-studio.pages.dev>. Every push to `main` builds and deploys automatically.
 
 - Build command: `cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/ && GOOS=js GOARCH=wasm go build -o web/learngit.wasm ./cmd/wasm`
 - Build output directory: `web`
