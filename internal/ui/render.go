@@ -15,104 +15,201 @@ func RenderShell(a *App) string {
 	if !a.SidebarOpen {
 		sidebarClass += " collapsed"
 	}
-	return fmt.Sprintf(`<div class="macos-shell" data-theme="%s">
+	shellClass := "macos-shell"
+	if a.TerminalMode == "full" {
+		shellClass += " terminal-fullscreen"
+	}
+
+	return fmt.Sprintf(`<div id="macos-shell" class="%s" data-theme="%s">
 	<header id="topbar" class="topbar">%s</header>
 	<div class="main-layout">
 		<aside id="sidebar" class="%s">%s</aside>
 		<section id="lesson-pane" class="lesson-pane">%s</section>
-		<main class="workspace-column">
+		<main id="workspace-column" class="workspace-column">
 			<section id="workspace-canvas" class="workspace-canvas">%s</section>
-			<section id="terminal-pane" class="terminal-pane">
+			<div id="terminal-resizer" class="terminal-resizer %s" title="Drag to resize terminal">
+				<span class="resizer-grip"></span>
+			</div>
+			<section id="terminal-pane" class="%s" style="%s">
 				<div class="terminal-chrome">
-					<div class="traffic-lights" aria-hidden="true">
-						<span class="tl tl-red"></span>
-						<span class="tl tl-yellow"></span>
-						<span class="tl tl-green"></span>
+					<div class="traffic-lights">
+						<button class="tl tl-red" data-action="term-close" title="Close Terminal"></button>
+						<button class="tl tl-yellow" data-action="term-half" title="Half-Screen Terminal"></button>
+						<button class="tl tl-green" data-action="term-full" title="Full-Screen Terminal"></button>
 					</div>
-					<span class="terminal-title">Terminal — zsh (simulated)</span>
+					<span class="terminal-title">zsh — ~/repo</span>
 					<div id="terminal-quick-chips" class="quick-chips">%s</div>
+					<div id="terminal-win-controls" class="term-win-controls">%s</div>
 				</div>
 				<div id="terminal-scrollback" class="terminal-scrollback">%s</div>
 				<div id="terminal-autocomplete" class="terminal-autocomplete">%s</div>
 				<div class="terminal-input-row">
 					<span id="terminal-prompt" class="term-prompt">%s</span>
 					<input id="terminal-input" class="term-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Type a git command (Tab to complete, ↑↓ history)..." />
-					<button class="btn-run" data-action="run-terminal" title="Run command (Enter)">Run ↵</button>
+					<button class="btn-run" data-action="run-terminal" title="Run command (Enter)">Run</button>
 				</div>
 			</section>
+			<div id="terminal-reopen-wrap" class="terminal-reopen-wrap %s">
+				<button class="reopen-terminal-pill" data-action="term-toggle" title="Open Terminal (Ctrl+&#96;)">
+					%s<span>Open Terminal</span>
+				</button>
+			</div>
 		</main>
 	</div>
 	<div id="modals-root">%s</div>
 </div>`,
+		shellClass,
 		html.EscapeString(a.Theme),
 		RenderTopbar(a),
 		sidebarClass,
 		RenderSidebar(a),
 		RenderLessonAndStatusPane(a),
 		RenderWorkspaceCanvas(a),
+		resizerVisibilityClass(a),
+		terminalPaneClass(a),
+		terminalInlineStyle(a),
 		RenderQuickChips(a),
+		RenderTerminalControls(a),
 		RenderTerminalScrollback(a),
 		html.EscapeString(a.AutocompleteHint),
 		html.EscapeString(a.PromptPrefix()+" $"),
+		reopenVisibilityClass(a),
+		iconTerminal,
 		RenderModals(a),
 	)
 }
 
-// RenderTopbar renders the frosted macOS window toolbar.
+func resizerVisibilityClass(a *App) string {
+	if a.TerminalMode == "split" {
+		return ""
+	}
+	return "hidden"
+}
+
+func reopenVisibilityClass(a *App) string {
+	if a.TerminalMode == "closed" {
+		return ""
+	}
+	return "hidden"
+}
+
+func terminalPaneClass(a *App) string {
+	switch a.TerminalMode {
+	case "half":
+		return "terminal-pane term-half"
+	case "full":
+		return "terminal-pane term-full"
+	case "closed":
+		return "terminal-pane term-closed"
+	default:
+		return "terminal-pane term-split"
+	}
+}
+
+func terminalInlineStyle(a *App) string {
+	if a.TerminalMode == "split" {
+		return fmt.Sprintf("height:%dpx;", a.ClampTerminalHeight(a.TerminalHeight))
+	}
+	return ""
+}
+
+// RenderTerminalControls renders the Apple-style window controls on the right side of the terminal title bar.
+func RenderTerminalControls(a *App) string {
+	halfAct := ""
+	if a.TerminalMode == "half" {
+		halfAct = " active"
+	}
+	fullAct := ""
+	fullIcon := iconFull
+	fullTitle := "Full Screen"
+	if a.TerminalMode == "full" {
+		fullAct = " active"
+		fullIcon = iconRestore
+		fullTitle = "Exit Full Screen"
+	}
+	return fmt.Sprintf(`<button class="term-ctrl-btn" data-action="term-clear" title="Clear Terminal">%s</button>
+		<button class="term-ctrl-btn%s" data-action="term-half" title="Half Screen">%s<span>Half</span></button>
+		<button class="term-ctrl-btn%s" data-action="term-full" title="%s">%s<span>%s</span></button>
+		<button class="term-ctrl-btn" data-action="term-close" title="Close Terminal">%s</button>`,
+		iconTrash,
+		halfAct, iconHalf,
+		fullAct, fullTitle, fullIcon, ternary(a.TerminalMode == "full", "Restore", "Full"),
+		iconClose,
+	)
+}
+
+func ternary(cond bool, a, b string) string {
+	if cond {
+		return a
+	}
+	return b
+}
+
+// RenderTopbar renders the frosted macOS Sequoia unified toolbar.
 func RenderTopbar(a *App) string {
 	currActive := ""
-	sandActive := ""
+	repoActive := ""
 	if a.Mode == "curriculum" {
 		currActive = " active"
 	} else {
-		sandActive = " active"
+		repoActive = " active"
 	}
-	themeIcon := "☾"
+	themeIcon := iconMoon
 	themeLabel := "Dark"
 	if a.Theme == "dark" {
-		themeIcon = "☀"
+		themeIcon = iconSun
 		themeLabel = "Light"
+	}
+	termActive := ""
+	if a.TerminalMode != "closed" {
+		termActive = " active"
 	}
 	branchLabel := a.Repo.HeadLabel()
 	teammateBtn := ""
 	if a.Mode == "sandbox" || a.CurrentLesson().AllowRemoteActions || len(a.Repo.Remotes) > 0 {
-		teammateBtn = `<button class="tb-btn" data-action="simulate-push" title="Simulate a teammate pushing a commit to origin">☁ Simulate Push</button>`
+		teammateBtn = fmt.Sprintf(`<button class="tb-btn" data-action="simulate-push" title="Simulate a teammate pushing a commit to origin">%s<span>Simulate Push</span></button>`, iconCloud)
 	}
 
 	return fmt.Sprintf(`<div class="tb-left">
-		<button class="tb-icon-btn" data-action="toggle-sidebar" title="Toggle Curriculum Sidebar">☰</button>
+		<button class="tb-icon-btn" data-action="toggle-sidebar" title="Toggle Sidebar">%s</button>
 		<div class="brand">
-			<span class="brand-mark">⎇</span>
+			<span class="brand-mark">%s</span>
 			<span class="brand-name">LearnGit</span>
 		</div>
-		<div class="progress-pill" title="Completed curriculum lessons">%d / %d Mastered</div>
+		<span class="progress-pill" title="Completed curriculum lessons">%d / %d</span>
 	</div>
 	<div class="tb-center">
 		<div class="segmented-control" role="tablist">
 			<button class="seg-btn%s" data-action="mode-curriculum">Curriculum</button>
-			<button class="seg-btn%s" data-action="mode-sandbox">Sandbox</button>
+			<button class="seg-btn%s" data-action="mode-sandbox">Repositories</button>
 		</div>
 	</div>
 	<div class="tb-right">
-		<span class="branch-pill" title="Current HEAD"><span class="branch-dot"></span>%s</span>
+		<span class="branch-pill" title="Current HEAD">%s<span>%s</span></span>
 		%s
-		<button class="tb-btn" data-action="reset-lesson" title="Reset current repository state">↺ Reset</button>
-		<button class="tb-btn" data-action="open-palette" title="Command Reference (⌘K)">⌘K Reference</button>
-		<button class="tb-icon-btn" data-action="toggle-theme" title="Switch to %s Mode">%s</button>
+		<button class="tb-btn%s" data-action="term-toggle" title="Toggle Terminal (Ctrl+&#96;)">%s<span>Terminal</span></button>
+		<button class="tb-icon-btn" data-action="reset-lesson" title="Reset Repository">%s</button>
+		<button class="tb-btn" data-action="open-palette" title="Command Reference (⌘K)">%s<span>⌘K</span></button>
+		<button class="tb-icon-btn" data-action="toggle-theme" title="Switch to %s Appearance">%s</button>
 	</div>`,
+		iconSidebar,
+		iconBranch,
 		a.CompletedCount(), len(a.Lessons),
-		currActive, sandActive,
-		html.EscapeString(branchLabel),
+		currActive, repoActive,
+		iconBranch, html.EscapeString(branchLabel),
 		teammateBtn,
+		termActive, iconTerminal,
+		iconReset,
+		iconSearch,
 		themeLabel, themeIcon,
 	)
 }
 
-// RenderSidebar renders chapters/lessons in curriculum mode or presets in sandbox mode.
+// RenderSidebar renders chapters/lessons in curriculum mode or fake practice repositories in Repositories mode.
 func RenderSidebar(a *App) string {
 	var sb strings.Builder
 	if a.Mode == "sandbox" {
-		sb.WriteString(`<div class="sidebar-header"><span class="sidebar-title">Sandbox Presets</span></div>`)
+		sb.WriteString(`<div class="sidebar-header"><span class="sidebar-title">Practice Repositories</span></div>`)
 		sb.WriteString(`<div class="sidebar-list">`)
 		for _, p := range a.Presets {
 			active := ""
@@ -120,9 +217,12 @@ func RenderSidebar(a *App) string {
 				active = " active"
 			}
 			fmt.Fprintf(&sb, `<button class="preset-item%s" data-action="load-preset" data-preset="%s">
-				<div class="preset-name">%s</div>
-				<div class="preset-desc">%s</div>
-			</button>`, active, html.EscapeString(p.ID), html.EscapeString(p.Name), html.EscapeString(p.Description))
+				<div class="preset-top-row">
+					<span class="preset-icon">%s</span>
+					<span class="preset-name">%s</span>
+				</div>
+				<div class="preset-cat">%s</div>
+			</button>`, active, html.EscapeString(p.ID), iconFolder, html.EscapeString(p.Name), html.EscapeString(p.Category))
 		}
 		sb.WriteString(`</div>`)
 		return sb.String()
@@ -130,8 +230,11 @@ func RenderSidebar(a *App) string {
 
 	fmt.Fprintf(&sb, `<div class="sidebar-header">
 		<span class="sidebar-title">Curriculum</span>
-		<input id="sidebar-search" class="sidebar-search" type="search" value="%s" placeholder="Filter lessons..." data-action="sidebar-search" />
-	</div>`, html.EscapeString(a.SidebarQuery))
+		<div class="search-field-wrap">
+			<span class="search-field-icon">%s</span>
+			<input id="sidebar-search" class="sidebar-search" type="search" value="%s" placeholder="Filter lessons..." data-action="sidebar-search" />
+		</div>
+	</div>`, iconSearch, html.EscapeString(a.SidebarQuery))
 
 	query := strings.ToLower(strings.TrimSpace(a.SidebarQuery))
 	sb.WriteString(`<div class="sidebar-list">`)
@@ -150,7 +253,7 @@ func RenderSidebar(a *App) string {
 			}
 			check := `<span class="lesson-num">` + fmt.Sprintf("%d", l.Number) + `</span>`
 			if a.Completed[l.ID] {
-				check = `<span class="lesson-check">✓</span>`
+				check = `<span class="lesson-check">` + iconCheckCircle + `</span>`
 			}
 			items = append(items, fmt.Sprintf(`<button class="lesson-item%s" data-action="select-lesson" data-idx="%d">
 				%s
@@ -166,7 +269,7 @@ func RenderSidebar(a *App) string {
 	return sb.String()
 }
 
-// RenderLessonAndStatusPane renders the lesson concept/objectives card and live Working Tree / Staging Inspector.
+// RenderLessonAndStatusPane renders the lesson/repository card and live Working Tree & Staging Inspector.
 func RenderLessonAndStatusPane(a *App) string {
 	var sb strings.Builder
 
@@ -192,10 +295,10 @@ func RenderLessonAndStatusPane(a *App) string {
 				allPassed = false
 			}
 			cls := "objective-row"
-			icon := "○"
+			icon := iconCircle
 			if passed {
 				cls += " done"
-				icon = "✓"
+				icon = iconCheckCircle
 			}
 			fmt.Fprintf(&sb, `<div class="%s"><span class="obj-icon">%s</span><span>%s</span></div>`,
 				cls, icon, html.EscapeString(obj.Description))
@@ -205,17 +308,16 @@ func RenderLessonAndStatusPane(a *App) string {
 		if allPassed {
 			nextBtn := ""
 			if a.CurrentLessonIdx+1 < len(a.Lessons) {
-				nextBtn = `<button class="btn-primary" data-action="next-lesson">Next Lesson →</button>`
+				nextBtn = `<button class="btn-primary" data-action="next-lesson">Next Lesson</button>`
 			} else {
-				nextBtn = `<span class="badge-gold">All 20 Lessons Mastered!</span>`
+				nextBtn = `<span class="badge-gold">All 20 Mastered</span>`
 			}
 			fmt.Fprintf(&sb, `<div class="congrats-banner">
-				<div><strong>Well done!</strong> All objectives complete.</div>
+				<div><strong>Completed.</strong> All objectives verified.</div>
 				%s
 			</div>`, nextBtn)
 		}
 
-		// Hints & Solution controls
 		sb.WriteString(`<div class="lesson-actions">`)
 		if a.HintsRevealed < len(l.Hints) {
 			fmt.Fprintf(&sb, `<button class="btn-ghost" data-action="reveal-hint">Show Hint (%d/%d)</button>`, a.HintsRevealed+1, len(l.Hints))
@@ -244,18 +346,43 @@ func RenderLessonAndStatusPane(a *App) string {
 		}
 		sb.WriteString(`</div>`)
 	} else {
-		sb.WriteString(`<div class="card lesson-card">
-			<div class="lesson-eyebrow">Sandbox Mode</div>
-			<h1 class="lesson-title">Free Playground</h1>
-			<p class="lesson-subtitle">Experiment with branches, rebasing, conflicts, reflog, bisect, and simulated teammate pushes without limits.</p>
-			<div class="lesson-actions">
-				<button class="btn-ghost" data-action="simulate-push">☁ Simulate Teammate Push</button>
-				<button class="btn-ghost" data-action="open-palette">⌘K Commands</button>
+		p := a.CurrentPreset()
+		var challengesHTML strings.Builder
+		for _, ch := range p.Challenges {
+			fmt.Fprintf(&challengesHTML, `<li class="challenge-item">%s</li>`, html.EscapeString(ch))
+		}
+		fmt.Fprintf(&sb, `<div class="card lesson-card">
+			<div class="lesson-eyebrow">%s</div>
+			<h1 class="lesson-title">%s</h1>
+			<p class="lesson-subtitle">%s</p>
+			<div class="repo-meta-grid">
+				<div class="repo-meta-item"><span class="meta-k">Commits</span><span class="meta-v">%d</span></div>
+				<div class="repo-meta-item"><span class="meta-k">Branches</span><span class="meta-v">%d</span></div>
+				<div class="repo-meta-item"><span class="meta-k">Files</span><span class="meta-v">%d</span></div>
 			</div>
-		</div>`)
+			<div class="repo-remote-line"><code>%s</code></div>
+			<div class="objectives-section">
+				<div class="section-label">Practice Scenarios</div>
+				<ul class="challenge-list">%s</ul>
+			</div>
+			<div class="lesson-actions">
+				<button class="btn-ghost" data-action="simulate-push">%s<span>Simulate Push</span></button>
+				<button class="btn-ghost" data-action="reset-lesson">%s<span>Reset Repo</span></button>
+			</div>
+		</div>`,
+			html.EscapeString(p.Category),
+			html.EscapeString(p.Name),
+			html.EscapeString(p.Description),
+			len(a.Repo.Commits),
+			len(a.Repo.Branches),
+			len(a.Repo.WorkingTree),
+			html.EscapeString(p.RemoteURL),
+			challengesHTML.String(),
+			iconCloud,
+			iconReset,
+		)
 	}
 
-	// Working Tree & Staging Inspector
 	sb.WriteString(renderStatusInspector(a))
 	return sb.String()
 }
@@ -326,7 +453,7 @@ func renderStatusInspector(a *App) string {
 	}
 
 	if len(conflicts) == 0 && len(staged) == 0 && len(unstaged) == 0 {
-		sb.WriteString(`<div class="status-clean">✓ Working tree clean</div>`)
+		sb.WriteString(`<div class="status-clean">Working tree clean</div>`)
 	}
 	sb.WriteString(`</div>`)
 	return sb.String()
@@ -420,7 +547,7 @@ func renderGraphTab(a *App) string {
 			<div class="inspector-msg">%s</div>
 			<div class="inspector-meta">Author: <strong>%s</strong></div>
 			<div class="inspector-meta">Parents: <code>%s</code></div>
-			<div class="inspector-meta">Snapshot files (%d):</div>
+			<div class="inspector-meta">Snapshot (%d files):</div>
 			<div class="inspector-files">%s</div>
 			<div class="inspector-actions">
 				<button class="btn-mini" data-action="run-cmd" data-cmd="git show %s">git show</button>
@@ -465,8 +592,8 @@ func renderFileEditorTab(a *App) string {
 		if a.Repo.Conflicts[f] {
 			conf = `<span class="conflict-dot" title="Conflict">!</span>`
 		}
-		fmt.Fprintf(&listHTML, `<button class="editor-file-btn%s" data-action="open-file" data-file="%s">%s%s</button>`,
-			act, html.EscapeString(f), html.EscapeString(f), conf)
+		fmt.Fprintf(&listHTML, `<button class="editor-file-btn%s" data-action="open-file" data-file="%s"><span class="editor-file-name">%s%s</span>%s</button>`,
+			act, html.EscapeString(f), iconFile, html.EscapeString(f), conf)
 	}
 
 	content := ""
@@ -477,13 +604,13 @@ func renderFileEditorTab(a *App) string {
 	conflictBar := ""
 	if a.SelectedFile != "" && (a.Repo.Conflicts[a.SelectedFile] || strings.Contains(content, "<<<<<<< ")) {
 		conflictBar = fmt.Sprintf(`<div class="conflict-toolbar">
-			<span>⚡ Conflict markers detected in <strong>%s</strong></span>
+			<span class="conflict-label">%s<span>Conflict markers in <strong>%s</strong></span></span>
 			<div class="conflict-btns">
 				<button class="btn-mini" data-action="resolve-conflict" data-choice="ours">Accept Ours</button>
 				<button class="btn-mini" data-action="resolve-conflict" data-choice="theirs">Accept Theirs</button>
 				<button class="btn-mini" data-action="resolve-conflict" data-choice="both">Accept Both</button>
 			</div>
-		</div>`, html.EscapeString(a.SelectedFile))
+		</div>`, iconAlert, html.EscapeString(a.SelectedFile))
 	}
 
 	return fmt.Sprintf(`<div class="editor-layout">
@@ -498,8 +625,8 @@ func renderFileEditorTab(a *App) string {
 			<div class="editor-toolbar">
 				<span class="editor-filename">%s</span>
 				<div class="editor-actions">
-					<button class="btn-mini" data-action="save-file">Save to Working Tree</button>
-					<button class="btn-mini" data-action="save-and-stage">Save &amp; git add</button>
+					<button class="btn-mini" data-action="save-file">Save</button>
+					<button class="btn-mini" data-action="save-and-stage">Save &amp; Stage</button>
 				</div>
 			</div>
 			%s
@@ -536,7 +663,7 @@ func renderDiffTab(a *App) string {
 	</div>`, workAct, stageAct)
 
 	if len(diffs) == 0 {
-		sb.WriteString(`<div class="empty-state"><div class="empty-icon">≡</div><div class="empty-title">No Differences</div><div class="empty-subtitle">Edit a file in the File Editor or stage changes to inspect line-by-line diffs.</div></div>`)
+		fmt.Fprintf(&sb, `<div class="empty-state"><div class="empty-icon">%s</div><div class="empty-title">No Differences</div><div class="empty-subtitle">Edit a file in Files or stage changes to inspect line-by-line diffs.</div></div>`, iconDiff)
 		return sb.String()
 	}
 
@@ -570,7 +697,7 @@ func renderRemoteTab(a *App) string {
 	return fmt.Sprintf(`<div class="remote-header">
 		<div><strong>origin</strong> <span class="remote-url">%s</span></div>
 		<div class="remote-actions">
-			<button class="btn-mini" data-action="simulate-push">☁ Simulate Teammate Push</button>
+			<button class="btn-mini" data-action="simulate-push">Simulate Push</button>
 			<button class="btn-mini" data-action="run-cmd" data-cmd="git fetch origin">git fetch</button>
 			<button class="btn-mini" data-action="run-cmd" data-cmd="git pull --rebase">git pull --rebase</button>
 			<button class="btn-mini" data-action="run-cmd" data-cmd="git push">git push</button>
@@ -586,7 +713,6 @@ func renderReflogTab(a *App) string {
 	var sb strings.Builder
 	sb.WriteString(`<div class="two-col-cards">`)
 
-	// Stash column
 	sb.WriteString(`<div class="subcard"><div class="section-label">Saved Stashes</div>`)
 	if len(a.Repo.Stashes) == 0 {
 		sb.WriteString(`<div class="muted-text">No stashes saved. Use <code>git stash</code> to shelve dirty changes.</div>`)
@@ -603,8 +729,7 @@ func renderReflogTab(a *App) string {
 	}
 	sb.WriteString(`</div>`)
 
-	// Reflog column
-	sb.WriteString(`<div class="subcard"><div class="section-label">HEAD Reflog (Time Machine)</div>`)
+	sb.WriteString(`<div class="subcard"><div class="section-label">HEAD Reflog</div>`)
 	if len(a.Repo.Reflog) == 0 {
 		sb.WriteString(`<div class="muted-text">Reflog records every commit, checkout, rebase, and reset.</div>`)
 	} else {
@@ -628,7 +753,7 @@ func RenderQuickChips(a *App) string {
 	if a.Mode == "curriculum" {
 		cmds = a.CurrentLesson().QuickCommands
 	} else {
-		cmds = []string{"git status", "git log --oneline --all", "git branch", "git switch -c feat"}
+		cmds = []string{"git status", "git log --oneline --all", "git branch", "git reflog"}
 	}
 	var sb strings.Builder
 	for _, c := range cmds {
@@ -669,7 +794,7 @@ func RenderModals(a *App) string {
 		sb.WriteString(`<div class="modal-backdrop" data-action="close-palette">
 			<div class="modal-sheet palette-sheet" data-stop="true">
 				<div class="modal-header">
-					<span class="modal-title">⌘K Git Command Reference</span>
+					<span class="modal-title">Command Reference</span>
 					<button class="btn-mini" data-action="close-palette">Esc</button>
 				</div>
 				<input id="palette-search" class="palette-input" type="search" value="` + html.EscapeString(a.PaletteQuery) + `" placeholder="Search commands (e.g. rebase, stash, reset, bisect)..." />

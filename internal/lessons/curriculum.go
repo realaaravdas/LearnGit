@@ -824,75 +824,256 @@ func AllLessons() []Lesson {
 	}
 }
 
-// SandboxPresets returns ready-to-explore repositories for Sandbox mode.
+// SandboxPresets returns 8 realistic simulated repositories for open practice.
 func SandboxPresets() []SandboxPreset {
 	return []SandboxPreset{
 		{
-			ID:          "clean",
-			Name:        "Clean Starter",
-			Description: "A fresh repo on main with README.md and initial commit.",
+			ID:          "swift-weather",
+			Name:        "SwiftWeather iOS",
+			Category:    "Starter App",
+			RemoteURL:   "https://github.com/apple-sample/swift-weather.git",
+			Description: "Multi-file weather app tagged v1.0.0 with a synced origin/main remote.",
+			Challenges: []string{
+				"Create a feature branch: git switch -c feature/radar",
+				"Edit ForecastView.swift in Files, stage, and commit",
+				"Push your new branch upstream: git push -u origin feature/radar",
+			},
 			Setup: func(r *git.Repo) {
 				r.Init("main")
-				r.WorkingTree["README.md"] = "# My Sandbox Repo\n\nExperiment freely with any Git command!\n"
-				r.WorkingTree["main.go"] = "package main\n\nfunc main() {\n\tprintln(\"LearnGit Sandbox\")\n}\n"
+				r.WorkingTree["README.md"] = "# SwiftWeather\n\nMinimal macOS & iOS weather client.\n"
+				r.WorkingTree["WeatherApp.swift"] = "import SwiftUI\n\n@main\nstruct WeatherApp: App {\n\tvar body: some Scene {\n\t\tWindowGroup { ForecastView() }\n\t}\n}\n"
+				r.WorkingTree["ForecastView.swift"] = "import SwiftUI\n\nstruct ForecastView: View {\n\tlet city = \"Cupertino\"\n\tlet tempF = 68\n}\n"
+				r.WorkingTree[".gitignore"] = "*.xcuserstate\n.build/\n"
 				_, _ = r.Add([]string{"."})
-				_, _ = r.Commit("Initial commit", false, false, false)
-				r.EnsureRemote("origin", "https://github.com/learngit/sandbox.git")
-				_, _ = r.Push(true, false, false, "origin", "main")
+				_, _ = r.Commit("Initial SwiftWeather project", false, false, false)
+				r.WorkingTree["ForecastView.swift"] = "import SwiftUI\n\nstruct ForecastView: View {\n\tlet city = \"Cupertino\"\n\tlet tempF = 71\n\tlet condition = \"Clear\"\n}\n"
+				_, _ = r.Commit("Add sky condition model", true, false, false)
+				_, _ = r.TagCmd("v1.0.0", "HEAD", "First stable release", true, false)
+				r.EnsureRemote("origin", "https://github.com/apple-sample/swift-weather.git")
+				_, _ = r.Push(true, false, true, "origin", "main")
 			},
 		},
 		{
-			ID:          "conflict",
-			Name:        "Merge Conflict Lab",
-			Description: "Two diverged branches ready to conflict on app.config.",
+			ID:          "checkout-conflict",
+			Name:        "Checkout API",
+			Category:    "Merge Conflict",
+			RemoteURL:   "https://github.com/acme/checkout-api.git",
+			Description: "Diverged main & feature/apple-pay branches with overlapping edits in pricing.go and config.yaml.",
+			Challenges: []string{
+				"Run git merge feature/apple-pay to trigger conflicts",
+				"Open Files tab and use Accept Ours / Theirs / Both",
+				"Stage resolved files with git add . and commit",
+			},
 			Setup: func(r *git.Repo) {
 				r.Init("main")
-				r.WorkingTree["app.config"] = "theme=light\nport=8080\nlog=info\n"
+				r.WorkingTree["pricing.go"] = "package checkout\n\nconst Currency = \"USD\"\nconst TaxRate = 0.0825\nconst ExpressFee = 9.99\n"
+				r.WorkingTree["config.yaml"] = "service: checkout\nretries: 2\npayment_provider: stripe\n"
 				_, _ = r.Add([]string{"."})
-				_, _ = r.Commit("Base config", false, false, false)
-				_, _ = r.SwitchTo("feature/dark-mode", true, "", false)
-				r.WorkingTree["app.config"] = "theme=dark\nport=8080\nlog=info\n"
-				_, _ = r.Commit("Default to dark mode", true, false, false)
+				_, _ = r.Commit("Base checkout pricing & config", false, false, false)
+
+				_, _ = r.SwitchTo("feature/apple-pay", true, "", false)
+				r.WorkingTree["pricing.go"] = "package checkout\n\nconst Currency = \"USD\"\nconst TaxRate = 0.0850\nconst ExpressFee = 0.00 // Apple Pay promo\n"
+				r.WorkingTree["config.yaml"] = "service: checkout\nretries: 3\npayment_provider: apple-pay\n"
+				r.WorkingTree["applepay.go"] = "package checkout\n\nfunc AuthorizeApplePay(token string) bool { return token != \"\" }\n"
+				_, _ = r.Add([]string{"."})
+				_, _ = r.Commit("Integrate Apple Pay express checkout", false, false, false)
+
 				_, _ = r.SwitchTo("main", false, "", false)
-				r.WorkingTree["app.config"] = "theme=auto\nport=9090\nlog=info\n"
-				_, _ = r.Commit("Auto theme and port 9090", true, false, false)
+				r.WorkingTree["pricing.go"] = "package checkout\n\nconst Currency = \"USD\"\nconst TaxRate = 0.0875\nconst ExpressFee = 7.99\n"
+				r.WorkingTree["config.yaml"] = "service: checkout\nretries: 4\npayment_provider: stripe-v3\n"
+				_, _ = r.Commit("Update 2026 tax rate & Stripe v3", true, false, false)
 			},
 		},
 		{
-			ID:          "diverged",
-			Name:        "Diverged Remote",
-			Description: "Local main and origin/main both have un-synced commits.",
+			ID:          "cloudsync-remote",
+			Name:        "CloudSync",
+			Category:    "Diverged Remote",
+			RemoteURL:   "https://github.com/acme/cloudsync.git",
+			Description: "Remote origin/main & origin/feature/offline-cache have teammate commits ahead of your 2 local commits.",
+			Challenges: []string{
+				"Inspect remote updates: git fetch origin",
+				"Compare branches: git log --oneline --all",
+				"Rebase cleanly: git pull --rebase && git push",
+			},
 			Setup: func(r *git.Repo) {
 				r.Init("main")
-				r.WorkingTree["index.go"] = "package app\n"
+				r.WorkingTree["sync.go"] = "package cloudsync\n\nfunc Sync() error { return nil }\n"
+				r.WorkingTree["README.md"] = "# CloudSync Engine\n"
 				_, _ = r.Add([]string{"."})
-				_, _ = r.Commit("Base", false, false, false)
-				r.EnsureRemote("origin", "https://github.com/learngit/team.git")
+				_, _ = r.Commit("Initial sync engine", false, false, false)
+				r.EnsureRemote("origin", "https://github.com/acme/cloudsync.git")
 				_, _ = r.Push(true, false, false, "origin", "main")
-				_, _ = r.SimulateTeammatePush("main", "auth.go", "package auth\n", "Teammate: OAuth support")
-				r.WorkingTree["router.go"] = "package router\n"
+
+				// Teammate pushes to origin/main and origin/feature/offline-cache
+				_, _ = r.SimulateTeammatePush("main", "telemetry.go", "package cloudsync\n\nfunc TrackLatency(ms int) {}\n", "Maya: add sync telemetry")
+				_, _ = r.SimulateTeammatePush("main", "CHANGELOG.md", "## Unreleased\n- Added latency telemetry\n", "Maya: update changelog")
+				_, _ = r.SimulateTeammatePush("feature/offline-cache", "cache.go", "package cloudsync\n\nvar MaxCacheMB = 256\n", "Maya: offline LRU cache")
+
+				// Local unpushed commits
+				r.WorkingTree["retry.go"] = "package cloudsync\n\nconst MaxRetries = 5\n"
 				_, _ = r.Add([]string{"."})
-				_, _ = r.Commit("Local: add router", false, false, false)
+				_, _ = r.Commit("Add exponential backoff retries", false, false, false)
+				r.WorkingTree["README.md"] = "# CloudSync Engine\n\nIncludes automatic backoff retries.\n"
+				_, _ = r.Commit("Document retry policy", true, false, false)
 			},
 		},
 		{
-			ID:          "messy",
-			Name:        "Interactive Rebase Lab",
-			Description: "3 WIP commits on feature/cleanup ready for git rebase -i main.",
+			ID:          "design-system-rebase",
+			Name:        "DesignSystem",
+			Category:    "Interactive Rebase",
+			RemoteURL:   "https://github.com/acme/design-system.git",
+			Description: "5 messy WIP/typo commits on feature/glass-cards ready for git rebase -i main.",
+			Challenges: []string{
+				"Open interactive rebase: git rebase -i main",
+				"Squash 'fix typo' & 'oops formatting' commits cleanly",
+				"Reword the final commit message and execute rebase",
+			},
 			Setup: func(r *git.Repo) {
 				r.Init("main")
-				r.WorkingTree["core.go"] = "package core\n"
+				r.WorkingTree["tokens.css"] = ":root { --radius-card: 14px; }\n"
 				_, _ = r.Add([]string{"."})
-				_, _ = r.Commit("Initial core", false, false, false)
-				_, _ = r.SwitchTo("feature/cleanup", true, "", false)
-				r.WorkingTree["a.go"] = "package a\n"
+				_, _ = r.Commit("Base design tokens", false, false, false)
+
+				_, _ = r.SwitchTo("feature/glass-cards", true, "", false)
+				r.WorkingTree["card.css"] = ".glass-card { backdrop-filter: blur(20px); }\n"
 				_, _ = r.Add([]string{"."})
-				_, _ = r.Commit("WIP: add module A", false, false, false)
-				r.WorkingTree["a.go"] = "package a\nfunc Hello() {}\n"
-				_, _ = r.Commit("typo fix", true, false, false)
-				r.WorkingTree["b.go"] = "package b\n"
+				_, _ = r.Commit("WIP: add glass-card blur", false, false, false)
+
+				r.WorkingTree["card.css"] = ".glass-card { backdrop-filter: blur(24px); border-radius: 14px; }\n"
+				_, _ = r.Commit("fix typo in radius", true, false, false)
+
+				r.WorkingTree["card.css"] = ".glass-card { backdrop-filter: saturate(180%) blur(24px); border-radius: 14px; }\n"
+				_, _ = r.Commit("oops add saturate", true, false, false)
+
+				r.WorkingTree["shadow.css"] = ".elevation-md { box-shadow: 0 8px 24px rgba(0,0,0,0.08); }\n"
 				_, _ = r.Add([]string{"."})
-				_, _ = r.Commit("Add module B", false, false, false)
+				_, _ = r.Commit("Add elevation shadow utility", false, false, false)
+
+				r.WorkingTree["shadow.css"] = ".elevation-md { box-shadow: 0 8px 24px rgba(0,0,0,0.10); }\n"
+				_, _ = r.Commit("tweak shadow alpha", true, false, false)
+			},
+		},
+		{
+			ID:          "payment-bisect",
+			Name:        "PaymentCore",
+			Category:    "Bug Hunt (Bisect)",
+			RemoteURL:   "https://github.com/acme/payment-core.git",
+			Description: "8-commit history tagged v1.0 where commit #5 introduced a subtle fee calculation bug in ledger.go.",
+			Challenges: []string{
+				"Start binary search: git bisect start && git bisect bad HEAD && git bisect good v1.0",
+				"Inspect ledger.go at each midpoint (cat ledger.go)",
+				"Check line history anytime with git blame ledger.go",
+			},
+			Setup: func(r *git.Repo) {
+				r.Init("main")
+				r.WorkingTree["ledger.go"] = "package ledger\n\nfunc NetAmount(gross, fee int) int {\n\treturn gross - fee\n}\n"
+				_, _ = r.Add([]string{"."})
+				_, _ = r.Commit("v1.0: initial ledger math", false, false, false)
+				_, _ = r.TagCmd("v1.0", "HEAD", "Baseline good release", true, false)
+
+				r.WorkingTree["currency.go"] = "package ledger\n\nvar Supported = []string{\"USD\", \"EUR\", \"JPY\"}\n"
+				_, _ = r.Add([]string{"."})
+				_, _ = r.Commit("Add multi-currency list", false, false, false)
+
+				r.WorkingTree["audit.go"] = "package ledger\n\nfunc LogEntry(id string) {}\n"
+				_, _ = r.Add([]string{"."})
+				_, _ = r.Commit("Add audit log stub", false, false, false)
+
+				r.WorkingTree["README.md"] = "# PaymentCore\n"
+				_, _ = r.Add([]string{"."})
+				_, _ = r.Commit("Add README", false, false, false)
+
+				// Commit 5 introduces the bug
+				r.WorkingTree["ledger.go"] = "package ledger\n\n// BUG: adds fee instead of subtracting\nfunc NetAmount(gross, fee int) int {\n\treturn gross + fee\n}\n"
+				_, _ = r.Commit("Optimize fee rounding", true, false, false)
+
+				r.WorkingTree["metrics.go"] = "package ledger\n\nvar TotalTx int\n"
+				_, _ = r.Add([]string{"."})
+				_, _ = r.Commit("Add transaction counter", false, false, false)
+
+				r.WorkingTree["audit.go"] = "package ledger\n\nfunc LogEntry(id string) { println(id) }\n"
+				_, _ = r.Commit("Implement audit logger", true, false, false)
+
+				r.WorkingTree["README.md"] = "# PaymentCore v1.4\n"
+				_, _ = r.Commit("Update docs for v1.4", true, false, false)
+			},
+		},
+		{
+			ID:          "release-train",
+			Name:        "Release Train",
+			Category:    "Cherry-Pick & Tags",
+			RemoteURL:   "https://github.com/acme/release-train.git",
+			Description: "Active release/2.0 (v2.0.0) branch alongside hotfix/memory-leak with a targeted fix to cherry-pick.",
+			Challenges: []string{
+				"Inspect branches: git log --oneline --all",
+				"Switch to release/2.0 and run git cherry-pick hotfix/memory-leak",
+				"Tag the patched release: git tag -a v2.0.1 -m \"Patch leak\"",
+			},
+			Setup: func(r *git.Repo) {
+				r.Init("main")
+				r.WorkingTree["server.go"] = "package server\n\nconst Version = \"2.0.0\"\n"
+				_, _ = r.Add([]string{"."})
+				_, _ = r.Commit("Prepare 2.0.0", false, false, false)
+				_, _ = r.BranchList(false)
+				_, _ = r.CreateBranch("release/2.0", "HEAD")
+				_, _ = r.TagCmd("v2.0.0", "HEAD", "Release 2.0.0", true, false)
+
+				_, _ = r.SwitchTo("hotfix/memory-leak", true, "", false)
+				r.WorkingTree["experimental.go"] = "package server\n// unrelated wip\n"
+				_, _ = r.Add([]string{"."})
+				_, _ = r.Commit("WIP: experimental metrics", false, false, false)
+				r.WorkingTree["pool.go"] = "package server\n\nfunc CloseIdleConns() { /* fix leak */ }\n"
+				_, _ = r.Add([]string{"."})
+				_, _ = r.Commit("Fix connection pool memory leak", false, false, false)
+
+				_, _ = r.SwitchTo("main", false, "", false)
+				r.WorkingTree["roadmap.md"] = "# 2.1 Roadmap\n"
+				_, _ = r.Add([]string{"."})
+				_, _ = r.Commit("Start 2.1 development", false, false, false)
+			},
+		},
+		{
+			ID:          "monorepo-rescue",
+			Name:        "Monorepo Rescue",
+			Category:    "Stash & Reflog",
+			RemoteURL:   "https://github.com/acme/monorepo.git",
+			Description: "Contains uncommitted edits in api/server.go AND a lost commit recoverable via git reflog.",
+			Challenges: []string{
+				"Shelve uncommitted work: git stash push -m \"api wip\"",
+				"Inspect Stash & Reflog tab or run git reflog",
+				"Recover the lost 'Add GraphQL gateway' commit via git cherry-pick or git reset",
+			},
+			Setup: func(r *git.Repo) {
+				r.Init("main")
+				r.WorkingTree["api/server.go"] = "package api\n\nfunc Listen() {}\n"
+				r.WorkingTree["web/app.ts"] = "export const version = 1;\n"
+				_, _ = r.Add([]string{"."})
+				_, _ = r.Commit("Initial monorepo", false, false, false)
+
+				r.WorkingTree["api/graphql.go"] = "package api\n\nfunc GraphQLHandler() {}\n"
+				_, _ = r.Add([]string{"."})
+				_, _ = r.Commit("Add GraphQL gateway", false, false, false)
+				// Simulate accidental reset --hard
+				_, _ = r.Reset("hard", "HEAD~1")
+
+				// Add dirty working tree edits
+				r.WorkingTree["api/server.go"] = "package api\n\nfunc Listen() { /* WIP timeout tuning */ }\n"
+				r.WorkingTree["web/app.ts"] = "export const version = 2;\n"
+			},
+		},
+		{
+			ID:          "empty-repo",
+			Name:        "Empty Scratchpad",
+			Category:    "Blank Workspace",
+			RemoteURL:   "(none)",
+			Description: "An uninitialized folder with notes.md — practice git init, .gitignore, and first commits from scratch.",
+			Challenges: []string{
+				"Initialize Git: git init",
+				"Create files via File Editor or touch/echo",
+				"Stage and commit: git add . && git commit -m \"init\"",
+			},
+			Setup: func(r *git.Repo) {
+				r.WorkingTree["notes.md"] = "# Scratchpad\n\nType git init to begin.\n"
 			},
 		},
 	}

@@ -58,6 +58,9 @@ type App struct {
 	SelectedFile     string
 	DiffMode         string // "working" | "staged"
 
+	TerminalMode     string // "split" | "half" | "full" | "closed"
+	TerminalHeight   int    // px height in "split" mode (140..680)
+	TerminalPrevMode string // mode before closing so reopen restores it
 	TerminalLines    []TerminalLine
 	CmdHistory       []string
 	HistoryIdx       int
@@ -75,19 +78,79 @@ type App struct {
 // NewApp initializes LearnGit on Lesson 1 with default light Apple appearance.
 func NewApp() *App {
 	app := &App{
-		Chapters:    lessons.Chapters(),
-		Lessons:     lessons.AllLessons(),
-		Presets:     lessons.SandboxPresets(),
-		Mode:        "curriculum",
-		Theme:       "light",
-		SidebarOpen: true,
-		Completed:   make(map[string]bool),
-		ActiveTab:   "graph",
-		DiffMode:    "working",
-		HistoryIdx:  -1,
+		Chapters:         lessons.Chapters(),
+		Lessons:          lessons.AllLessons(),
+		Presets:          lessons.SandboxPresets(),
+		Mode:             "curriculum",
+		Theme:            "light",
+		SidebarOpen:      true,
+		Completed:        make(map[string]bool),
+		ActiveTab:        "graph",
+		DiffMode:         "working",
+		TerminalMode:     "split",
+		TerminalHeight:   250,
+		TerminalPrevMode: "split",
+		HistoryIdx:       -1,
 	}
 	app.LoadLesson(0)
 	return app
+}
+
+// CurrentPreset returns the active SandboxPreset in Repositories mode.
+func (a *App) CurrentPreset() lessons.SandboxPreset {
+	for _, p := range a.Presets {
+		if p.ID == a.CurrentPresetID {
+			return p
+		}
+	}
+	return a.Presets[0]
+}
+
+// SetTerminalMode transitions the terminal between split, half, full, and closed states.
+func (a *App) SetTerminalMode(mode string) {
+	switch mode {
+	case "closed":
+		if a.TerminalMode != "closed" {
+			a.TerminalPrevMode = a.TerminalMode
+		}
+		a.TerminalMode = "closed"
+	case "half":
+		if a.TerminalMode == "half" {
+			a.TerminalMode = "split"
+		} else {
+			a.TerminalMode = "half"
+		}
+	case "full":
+		if a.TerminalMode == "full" {
+			a.TerminalMode = "split"
+		} else {
+			a.TerminalMode = "full"
+		}
+	case "toggle":
+		if a.TerminalMode == "closed" {
+			prev := a.TerminalPrevMode
+			if prev == "" || prev == "closed" {
+				prev = "split"
+			}
+			a.TerminalMode = prev
+		} else {
+			a.TerminalPrevMode = a.TerminalMode
+			a.TerminalMode = "closed"
+		}
+	default:
+		a.TerminalMode = "split"
+	}
+}
+
+// ClampTerminalHeight constrains the split terminal height to usable bounds.
+func (a *App) ClampTerminalHeight(h int) int {
+	if h < 140 {
+		return 140
+	}
+	if h > 680 {
+		return 680
+	}
+	return h
 }
 
 // CurrentLesson returns the active lesson (in curriculum mode).

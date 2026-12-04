@@ -1,10 +1,8 @@
 package lessons
 
-import (
-	"testing"
+import "testing"
 
-	"github.com/realaaravdas/LearnGit/internal/git"
-)
+import "github.com/realaaravdas/LearnGit/internal/git"
 
 func TestAllLessonSolutionsPassObjectives(t *testing.T) {
 	all := AllLessons()
@@ -35,14 +33,25 @@ func TestAllLessonSolutionsPassObjectives(t *testing.T) {
 
 func TestSandboxPresetsInitializeCleanly(t *testing.T) {
 	presets := SandboxPresets()
-	if len(presets) < 4 {
-		t.Fatalf("expected at least 4 sandbox presets, got %d", len(presets))
+	if len(presets) != 8 {
+		t.Fatalf("expected 8 fake repositories, got %d", len(presets))
 	}
 	for _, p := range presets {
-		r := git.NewRepo()
-		p.Setup(r)
-		if !r.Initialized || r.HeadCommitID() == "" {
-			t.Fatalf("preset %s failed to initialize commit", p.ID)
-		}
+		t.Run(p.ID, func(t *testing.T) {
+			r := git.NewRepo()
+			p.Setup(r)
+			if p.ID == "empty-repo" {
+				if r.Initialized {
+					t.Fatalf("expected empty-repo to be uninitialized")
+				}
+				if _, ok := r.WorkingTree["notes.md"]; !ok {
+					t.Fatalf("expected notes.md in empty-repo")
+				}
+				return
+			}
+			if !r.Initialized || r.HeadCommitID() == "" {
+				t.Fatalf("preset %s failed to initialize commit", p.ID)
+			}
+		})
 	}
 }

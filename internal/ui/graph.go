@@ -29,18 +29,18 @@ type graphNode struct {
 // RenderCommitGraphSVG renders the local repository commit DAG as an interactive SVG.
 func RenderCommitGraphSVG(r *git.Repo, selectedCommitID string) string {
 	if !r.Initialized {
-		return `<div class="empty-state">
-			<div class="empty-icon">⎇</div>
+		return fmt.Sprintf(`<div class="empty-state">
+			<div class="empty-icon">%s</div>
 			<div class="empty-title">Not a Git Repository</div>
-			<div class="empty-subtitle">Run <code>git init</code> in the terminal below to initialize <code>.git</code> and start tracking commits.</div>
-		</div>`
+			<div class="empty-subtitle">Run <code>git init</code> in the terminal to initialize <code>.git</code> and start tracking snapshots.</div>
+		</div>`, iconBranch)
 	}
 	if len(r.Commits) == 0 {
 		return fmt.Sprintf(`<div class="empty-state">
-			<div class="empty-icon">●</div>
+			<div class="empty-icon">%s</div>
 			<div class="empty-title">No Commits Yet on <code>%s</code></div>
-			<div class="empty-subtitle">Stage files with <code>git add .</code> and create your first snapshot with <code>git commit -m "Initial commit"</code>.</div>
-		</div>`, html.EscapeString(r.CurrentBranch))
+			<div class="empty-subtitle">Stage files with <code>git add .</code> and record your first snapshot with <code>git commit -m "Initial commit"</code>.</div>
+		</div>`, iconBranch, html.EscapeString(r.CurrentBranch))
 	}
 
 	// Determine reachable commits from all branches, tags, remote-tracking refs, and HEAD
@@ -321,7 +321,7 @@ func buildCommitPills(r *git.Repo, commitID string) []refPill {
 	sort.Strings(tags)
 	for _, tn := range tags {
 		pills = append(pills, refPill{
-			label:  "⚑ " + tn,
+			label:  "tag: " + tn,
 			bg:     "rgba(255,149,0,0.14)",
 			fg:     "#B25000",
 			border: "rgba(255,149,0,0.4)",
@@ -333,11 +333,11 @@ func buildCommitPills(r *git.Repo, commitID string) []refPill {
 // RenderRemoteGraphSVG renders a remote repository's branch & commit tree.
 func RenderRemoteGraphSVG(rm *git.Remote) string {
 	if rm == nil || len(rm.Commits) == 0 {
-		return `<div class="empty-state">
-			<div class="empty-icon">☁</div>
+		return fmt.Sprintf(`<div class="empty-state">
+			<div class="empty-icon">%s</div>
 			<div class="empty-title">Remote Repository is Empty</div>
-			<div class="empty-subtitle">Push a local branch with <code>git push -u origin main</code> or click <strong>Simulate Teammate Push</strong>.</div>
-		</div>`
+			<div class="empty-subtitle">Push a local branch with <code>git push -u origin main</code> or trigger a simulated teammate push.</div>
+		</div>`, iconCloud)
 	}
 	// Construct a temporary read-only view Repo from Remote
 	view := git.NewRepo()

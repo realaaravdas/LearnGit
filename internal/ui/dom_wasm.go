@@ -4,6 +4,7 @@ package ui
 
 import (
 	"encoding/json"
+	"fmt"
 	"html"
 	"strconv"
 	"strings"
@@ -11,8 +12,9 @@ import (
 )
 
 const (
-	storageCompletedKey = "learngit_completed_v1"
-	storageThemeKey     = "learngit_theme_v1"
+	storageCompletedKey  = "learngit_completed_v1"
+	storageThemeKey      = "learngit_theme_v1"
+	storageTermHeightKey = "learngit_term_height_v1"
 )
 
 // Mount binds the App to the browser DOM and registers event listeners.
@@ -160,7 +162,7 @@ func Mount(app *App) {
 	})
 	root.Call("addEventListener", "keydown", keydownFn)
 
-	// Global keyboard shortcuts (Cmd/Ctrl+K, Escape)
+	// Global keyboard shortcuts (Cmd/Ctrl+K, Ctrl+`, Escape)
 	globalKeyFn := js.FuncOf(func(this js.Value, args []js.Value) any {
 		ev := args[0]
 		key := ev.Get("key").String()
@@ -177,6 +179,13 @@ func Mount(app *App) {
 			} else {
 				app.focusTerminal()
 			}
+		} else if ev.Get("ctrlKey").Bool() && key == "`" {
+			ev.Call("preventDefault")
+			app.SetTerminalMode("toggle")
+			app.syncTerminalLayout()
+			if app.TerminalMode != "closed" {
+				app.focusTerminal()
+			}
 		} else if key == "Escape" {
 			if app.PaletteOpen || app.RebaseModal != nil {
 				app.PaletteOpen = false
@@ -188,6 +197,69 @@ func Mount(app *App) {
 		return nil
 	})
 	doc.Call("addEventListener", "keydown", globalKeyFn)
+
+	// Terminal drag-to-resize (pointer events on #terminal-resizer)
+	dragging := false
+	startY := 0.0
+	startH := 0
+
+	pointerDownFn := js.FuncOf(func(this js.Value, args []js.Value) any {
+		ev := args[0]
+		target := ev.Get("target")
+		if target.IsNull() || target.IsUndefined() {
+			return nil
+		}
+		resizer := target.Call("closest", "#terminal-resizer")
+		if resizer.IsNull() || resizer.IsUndefined() || app.TerminalMode != "split" {
+			return nil
+		}
+		termPane := doc.Call("getElementById", "terminal-pane")
+		if termPane.IsNull() {
+			return nil
+		}
+		ev.Call("preventDefault")
+		dragging = true
+		startY = ev.Get("clientY").Float()
+		startH = termPane.Get("offsetHeight").Int()
+		resizer.Get("classList").Call("add", "dragging")
+		return nil
+	})
+	root.Call("addEventListener", "pointerdown", pointerDownFn)
+
+	pointerMoveFn := js.FuncOf(func(this js.Value, args []js.Value) any {
+		if !dragging {
+			return nil
+		}
+		ev := args[0]
+		dy := int(startY - ev.Get("clientY").Float())
+		newH := app.ClampTerminalHeight(startH + dy)
+		col := doc.Call("getElementById", "workspace-column")
+		if !col.IsNull() {
+			maxAllowed := col.Get("clientHeight").Int() - 170
+			if maxAllowed >= 160 && newH > maxAllowed {
+				newH = maxAllowed
+			}
+		}
+		app.TerminalHeight = newH
+		if termPane := doc.Call("getElementById", "terminal-pane"); !termPane.IsNull() {
+			termPane.Get("style").Set("height", fmt.Sprintf("%dpx", newH))
+		}
+		return nil
+	})
+	doc.Call("addEventListener", "pointermove", pointerMoveFn)
+
+	pointerUpFn := js.FuncOf(func(this js.Value, args []js.Value) any {
+		if !dragging {
+			return nil
+		}
+		dragging = false
+		if resizer := doc.Call("getElementById", "terminal-resizer"); !resizer.IsNull() {
+			resizer.Get("classList").Call("remove", "dragging")
+		}
+		app.savePersistedState()
+		return nil
+	})
+	doc.Call("addEventListener", "pointerup", pointerUpFn)
 }
 
 func (a *App) handleAction(el js.Value, ev js.Value) {
@@ -426,6 +498,37 @@ func (a *App) handleAction(el js.Value, ev js.Value) {
 		a.scrollTerminalBottom()
 		a.focusTerminal()
 		return
+
+	case "term-close":
+		a.SetTerminalMode("closed")
+		a.syncTerminalLayout()
+		return
+
+	case "term-half":
+		a.SetTerminalMode("half")
+		a.syncTerminalLayout()
+		a.focusTerminal()
+		return
+
+	case "term-full":
+		a.SetTerminalMode("full")
+		a.syncTerminalLayout()
+		a.focusTerminal()
+		return
+
+	case "term-toggle":
+		a.SetTerminalMode("toggle")
+		a.syncTerminalLayout()
+		if a.TerminalMode != "closed" {
+			a.focusTerminal()
+		}
+		return
+
+	case "term-clear":
+		a.TerminalLines = nil
+		a.refreshTerminal()
+		a.focusTerminal()
+		return
 	}
 }
 
@@ -506,6 +609,41 @@ func (a *App) scrollTerminalBottom() {
 	}
 }
 
+func (a *App) syncTerminalLayout() {
+	doc := js.Global().Get("document")
+	if shell := doc.Call("getElementById", "macos-shell"); !shell.IsNull() {
+		if a.TerminalMode == "full" {
+			shell.Get("classList").Call("add", "terminal-fullscreen")
+		} else {
+			shell.Get("classList").Call("remove", "terminal-fullscreen")
+		}
+	}
+	if resizer := doc.Call("getElementById", "terminal-resizer"); !resizer.IsNull() {
+		if a.TerminalMode == "split" {
+			resizer.Get("classList").Call("remove", "hidden")
+		} else {
+			resizer.Get("classList").Call("add", "hidden")
+		}
+	}
+	if termPane := doc.Call("getElementById", "terminal-pane"); !termPane.IsNull() {
+		termPane.Set("className", terminalPaneClass(a))
+		if a.TerminalMode == "split" {
+			termPane.Get("style").Set("height", fmt.Sprintf("%dpx", a.ClampTerminalHeight(a.TerminalHeight)))
+		} else {
+			termPane.Get("style").Set("height", "")
+		}
+	}
+	if reopen := doc.Call("getElementById", "terminal-reopen-wrap"); !reopen.IsNull() {
+		if a.TerminalMode == "closed" {
+			reopen.Get("classList").Call("remove", "hidden")
+		} else {
+			reopen.Get("classList").Call("add", "hidden")
+		}
+	}
+	setHTML("terminal-win-controls", RenderTerminalControls(a))
+	a.refreshTopbar()
+}
+
 func (a *App) loadPersistedState() {
 	ls := js.Global().Get("localStorage")
 	if ls.IsUndefined() || ls.IsNull() {
@@ -514,6 +652,12 @@ func (a *App) loadPersistedState() {
 	t := ls.Call("getItem", storageThemeKey)
 	if !t.IsNull() && (t.String() == "light" || t.String() == "dark") {
 		a.Theme = t.String()
+	}
+	th := ls.Call("getItem", storageTermHeightKey)
+	if !th.IsNull() && th.String() != "" {
+		if h, err := strconv.Atoi(th.String()); err == nil {
+			a.TerminalHeight = a.ClampTerminalHeight(h)
+		}
 	}
 	raw := ls.Call("getItem", storageCompletedKey)
 	if !raw.IsNull() && raw.String() != "" {
@@ -530,6 +674,7 @@ func (a *App) savePersistedState() {
 		return
 	}
 	ls.Call("setItem", storageThemeKey, a.Theme)
+	ls.Call("setItem", storageTermHeightKey, strconv.Itoa(a.ClampTerminalHeight(a.TerminalHeight)))
 	if data, err := json.Marshal(a.Completed); err == nil {
 		ls.Call("setItem", storageCompletedKey, string(data))
 	}

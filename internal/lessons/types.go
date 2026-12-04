@@ -32,10 +32,13 @@ type Lesson struct {
 	Solution           []string
 }
 
-// SandboxPreset configures a pre-populated playground repository.
+// SandboxPreset configures a pre-populated simulated repository for open practice.
 type SandboxPreset struct {
 	ID          string
 	Name        string
+	Category    string
+	RemoteURL   string
 	Description string
+	Challenges  []string
 	Setup       func(*git.Repo)
 }
