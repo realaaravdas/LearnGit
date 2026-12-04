@@ -1,0 +1,10 @@
+# Binaries
+*.exe
+server
+learngit-server
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
