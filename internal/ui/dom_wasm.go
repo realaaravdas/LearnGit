@@ -620,6 +620,12 @@ func (a *App) handleAction(el js.Value, ev js.Value) {
 		a.refreshTerminal()
 		a.focusTerminal()
 		return
+
+	case "dismiss-toast":
+		a.Toast = ""
+		a.ToastSeq++
+		a.refreshModals()
+		return
 	}
 }
 
@@ -745,6 +751,20 @@ func (a *App) refreshAutocomplete() {
 
 func (a *App) refreshModals() {
 	setHTML("modals-root", RenderModals(a))
+	if a.Toast != "" {
+		a.ToastSeq++
+		seq := a.ToastSeq
+		var cb js.Func
+		cb = js.FuncOf(func(this js.Value, args []js.Value) any {
+			defer cb.Release()
+			if a.ToastSeq == seq && a.Toast != "" {
+				a.Toast = ""
+				setHTML("modals-root", RenderModals(a))
+			}
+			return nil
+		})
+		js.Global().Call("setTimeout", cb, 4000)
+	}
 }
 
 func setHTML(id, content string) {

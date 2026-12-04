@@ -74,6 +74,7 @@ type App struct {
 	PaletteQuery  string
 	RebaseModal   *RebaseModalState
 	Toast         string
+	ToastSeq      int
 	ShowCongrats  bool
 }
 

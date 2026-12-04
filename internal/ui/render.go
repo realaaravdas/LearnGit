@@ -897,7 +897,8 @@ func RenderModals(a *App) string {
 	}
 
 	if a.Toast != "" {
-		fmt.Fprintf(&sb, `<div class="toast-pill">%s</div>`, html.EscapeString(a.Toast))
+		fmt.Fprintf(&sb, `<div class="toast-pill" role="status" aria-live="polite"><span>%s</span><button class="toast-close" data-action="dismiss-toast" title="Dismiss">%s</button></div>`,
+			html.EscapeString(a.Toast), iconClose)
 	}
 	return sb.String()
 }
