@@ -37,6 +37,11 @@ $env:GOOS="js"; $env:GOARCH="wasm"; go build -o .\web\learngit.wasm .\cmd\wasm
 go run .\cmd\server
 ```
 
-## Serverless Deployment
+## Deployment
 
-Because `web/` contains only static files (`index.html`, `styles.css`, `wasm_exec.js`, `learngit.wasm`), it deploys directly to GitHub Pages (see [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)), Cloudflare Pages, Netlify, or Vercel.
+LearnGit is hosted on Cloudflare Pages at <https://learngit-4m3.pages.dev>. Every push to `main` builds and deploys automatically.
+
+- Build command: `cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/ && GOOS=js GOARCH=wasm go build -o web/learngit.wasm ./cmd/wasm`
+- Build output directory: `web`
+- Environment variable: `GO_VERSION=1.27.4`
+- Cloudflare Web Analytics is enabled in the Pages project settings.
