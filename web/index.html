@@ -3,45 +3,55 @@
 <head>
 	<meta charset="UTF-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-	<title>LearnGit — Interactive Git Studio</title>
-	<link rel="stylesheet" href="styles.css" />
+	<meta name="color-scheme" content="light dark" />
+	<meta name="description" content="An interactive Git studio that runs entirely in your browser." />
+	<title>LearnGit — Learn Git by doing</title>
+	<link rel="stylesheet" href="landing.css" />
 </head>
 <body>
-	<div id="boot-splash" class="boot-splash">
-		<div class="boot-card">
-			<div class="boot-icon">
-				<svg width="36" height="36" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="4.5" r="1.75"/><circle cx="5.5" cy="13.5" r="1.75"/><circle cx="12.5" cy="6.5" r="1.75"/><path d="M5.5 6.25v5.5M12.5 8.25c0 2.5-7 1.5-7 3.5"/></svg>
-			</div>
-			<div class="boot-title">LearnGit</div>
-			<div class="boot-subtitle">Starting Go WebAssembly Git Engine…</div>
-			<div class="boot-spinner"></div>
+	<header class="nav">
+		<div class="wrap">
+			<span class="wordmark">LearnGit</span>
+			<a href="https://github.com/realaaravdas/LearnGit">GitHub</a>
 		</div>
-	</div>
-	<div id="app"></div>
+	</header>
 
-	<script src="wasm_exec.js"></script>
-	<script>
-		(async function () {
-			const go = new Go();
-			try {
-				const resp = await fetch("learngit.wasm");
-				if (!resp.ok) throw new Error("HTTP " + resp.status);
-				let result;
-				if (WebAssembly.instantiateStreaming) {
-					result = await WebAssembly.instantiateStreaming(resp, go.importObject);
-				} else {
-					const bytes = await resp.arrayBuffer();
-					result = await WebAssembly.instantiate(bytes, go.importObject);
-				}
-				go.run(result.instance);
-			} catch (err) {
-				const splash = document.getElementById("boot-splash");
-				if (splash) {
-					splash.innerHTML = '<div class="boot-card"><h2>Failed to load LearnGit WASM</h2><p>' + String(err) + '</p></div>';
-				}
-				console.error("WASM boot error:", err);
-			}
-		})();
-	</script>
+	<main>
+		<section class="hero wrap">
+			<h1>Learn Git<br />by doing.</h1>
+			<p class="lede">A complete practice studio in your browser. Type real commands, watch history take shape, and make mistakes freely.</p>
+			<div class="actions">
+				<a class="button" href="app.html">Start learning</a>
+			</div>
+			<p class="fine">Free. No account. Nothing to install.</p>
+		</section>
+
+		<figure class="window wrap" aria-label="Example terminal session">
+			<div class="titlebar"><i></i><i></i><i></i><span>Terminal</span></div>
+<pre><b>$</b> git switch -c feature
+<em>Switched to a new branch 'feature'</em>
+<b>$</b> git commit -am "Add greeting"
+<b>$</b> git switch main
+<b>$</b> git merge feature
+<em>Fast-forward</em></pre>
+		</figure>
+
+		<section class="features wrap">
+			<div>
+				<h2>Guided lessons.</h2>
+				<p>Twenty lessons across six chapters, from your first commit onward.</p>
+			</div>
+			<div>
+				<h2>See every change.</h2>
+				<p>A live commit graph and diff viewer show what each command did.</p>
+			</div>
+			<div>
+				<h2>Entirely local.</h2>
+				<p>Your practice repository is simulated in the browser, so nothing real can break.</p>
+			</div>
+		</section>
+	</main>
+
+	<footer class="wrap">Created by Aarav Das</footer>
 </body>
 </html>
