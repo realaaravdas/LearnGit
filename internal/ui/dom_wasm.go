@@ -12,9 +12,11 @@ import (
 )
 
 const (
-	storageCompletedKey  = "learngit_completed_v1"
-	storageThemeKey      = "learngit_theme_v1"
-	storageTermHeightKey = "learngit_term_height_v1"
+	storageCompletedKey    = "learngit_completed_v1"
+	storageThemeKey        = "learngit_theme_v1"
+	storageTermHeightKey   = "learngit_term_height_v1"
+	storageSidebarWidthKey = "learngit_sidebar_width_v1"
+	storageLessonWidthKey  = "learngit_lesson_width_v1"
 )
 
 // Mount binds the App to the browser DOM and registers event listeners.
@@ -28,7 +30,18 @@ func Mount(app *App) {
 	app.loadPersistedState()
 	root.Set("innerHTML", RenderShell(app))
 	app.syncDocumentTheme()
+	app.syncSegmentedThumbs()
 	app.focusTerminal()
+
+	// Re-align segmented control pills on window resize and sidebar width transition
+	resizeFn := js.FuncOf(func(this js.Value, args []js.Value) any {
+		app.syncSegmentedThumbs()
+		return nil
+	})
+	js.Global().Call("addEventListener", "resize", resizeFn)
+	if sb := doc.Call("getElementById", "sidebar"); !sb.IsNull() {
+		sb.Call("addEventListener", "transitionend", resizeFn)
+	}
 
 	// Delegated click handler
 	clickFn := js.FuncOf(func(this js.Value, args []js.Value) any {
@@ -198,10 +211,11 @@ func Mount(app *App) {
 	})
 	doc.Call("addEventListener", "keydown", globalKeyFn)
 
-	// Terminal drag-to-resize (pointer events on #terminal-resizer)
-	dragging := false
+	// Multi-pane drag-to-resize (terminal height, sidebar width, article/lesson pane width)
+	dragKind := "" // "terminal" | "sidebar" | "lesson"
+	startX := 0.0
 	startY := 0.0
-	startH := 0
+	startSize := 0
 
 	pointerDownFn := js.FuncOf(func(this js.Value, args []js.Value) any {
 		ev := args[0]
@@ -209,54 +223,121 @@ func Mount(app *App) {
 		if target.IsNull() || target.IsUndefined() {
 			return nil
 		}
-		resizer := target.Call("closest", "#terminal-resizer")
-		if resizer.IsNull() || resizer.IsUndefined() || app.TerminalMode != "split" {
+		if resizer := target.Call("closest", "#terminal-resizer"); !resizer.IsNull() && !resizer.IsUndefined() && app.TerminalMode == "split" {
+			termPane := doc.Call("getElementById", "terminal-pane")
+			if termPane.IsNull() {
+				return nil
+			}
+			ev.Call("preventDefault")
+			dragKind = "terminal"
+			startY = ev.Get("clientY").Float()
+			startSize = termPane.Get("offsetHeight").Int()
+			resizer.Get("classList").Call("add", "dragging")
+			doc.Get("body").Get("classList").Call("add", "resizing-row")
 			return nil
 		}
-		termPane := doc.Call("getElementById", "terminal-pane")
-		if termPane.IsNull() {
+		if resizer := target.Call("closest", "#sidebar-resizer"); !resizer.IsNull() && !resizer.IsUndefined() && app.SidebarOpen {
+			sb := doc.Call("getElementById", "sidebar")
+			if sb.IsNull() {
+				return nil
+			}
+			ev.Call("preventDefault")
+			dragKind = "sidebar"
+			startX = ev.Get("clientX").Float()
+			startSize = sb.Get("offsetWidth").Int()
+			resizer.Get("classList").Call("add", "dragging")
+			doc.Get("body").Get("classList").Call("add", "resizing-col")
 			return nil
 		}
-		ev.Call("preventDefault")
-		dragging = true
-		startY = ev.Get("clientY").Float()
-		startH = termPane.Get("offsetHeight").Int()
-		resizer.Get("classList").Call("add", "dragging")
+		if resizer := target.Call("closest", "#lesson-resizer"); !resizer.IsNull() && !resizer.IsUndefined() {
+			lp := doc.Call("getElementById", "lesson-pane")
+			if lp.IsNull() {
+				return nil
+			}
+			ev.Call("preventDefault")
+			dragKind = "lesson"
+			startX = ev.Get("clientX").Float()
+			startSize = lp.Get("offsetWidth").Int()
+			resizer.Get("classList").Call("add", "dragging")
+			doc.Get("body").Get("classList").Call("add", "resizing-col")
+			return nil
+		}
 		return nil
 	})
 	root.Call("addEventListener", "pointerdown", pointerDownFn)
 
 	pointerMoveFn := js.FuncOf(func(this js.Value, args []js.Value) any {
-		if !dragging {
+		if dragKind == "" {
 			return nil
 		}
 		ev := args[0]
-		dy := int(startY - ev.Get("clientY").Float())
-		newH := app.ClampTerminalHeight(startH + dy)
-		col := doc.Call("getElementById", "workspace-column")
-		if !col.IsNull() {
-			maxAllowed := col.Get("clientHeight").Int() - 170
-			if maxAllowed >= 160 && newH > maxAllowed {
-				newH = maxAllowed
+		switch dragKind {
+		case "terminal":
+			dy := int(startY - ev.Get("clientY").Float())
+			newH := app.ClampTerminalHeight(startSize + dy)
+			col := doc.Call("getElementById", "workspace-column")
+			if !col.IsNull() {
+				maxAllowed := col.Get("clientHeight").Int() - 170
+				if maxAllowed >= 160 && newH > maxAllowed {
+					newH = maxAllowed
+				}
 			}
-		}
-		app.TerminalHeight = newH
-		if termPane := doc.Call("getElementById", "terminal-pane"); !termPane.IsNull() {
-			termPane.Get("style").Set("height", fmt.Sprintf("%dpx", newH))
+			app.TerminalHeight = newH
+			if termPane := doc.Call("getElementById", "terminal-pane"); !termPane.IsNull() {
+				termPane.Get("style").Set("height", fmt.Sprintf("%dpx", newH))
+			}
+		case "sidebar":
+			dx := int(ev.Get("clientX").Float() - startX)
+			newW := app.ClampSidebarWidth(startSize + dx)
+			layout := doc.Call("querySelector", ".main-layout")
+			if !layout.IsNull() {
+				maxAllowed := layout.Get("clientWidth").Int() - app.LessonWidth - 320
+				if maxAllowed >= 170 && newW > maxAllowed {
+					newW = maxAllowed
+				}
+			}
+			app.SidebarWidth = newW
+			if sb := doc.Call("getElementById", "sidebar"); !sb.IsNull() {
+				sb.Get("style").Set("width", fmt.Sprintf("%dpx", newW))
+			}
+			app.syncSegmentedThumbs()
+		case "lesson":
+			dx := int(ev.Get("clientX").Float() - startX)
+			newW := app.ClampLessonWidth(startSize + dx)
+			layout := doc.Call("querySelector", ".main-layout")
+			if !layout.IsNull() {
+				sbW := 0
+				if app.SidebarOpen {
+					sbW = app.SidebarWidth
+				}
+				maxAllowed := layout.Get("clientWidth").Int() - sbW - 320
+				if maxAllowed >= 240 && newW > maxAllowed {
+					newW = maxAllowed
+				}
+			}
+			app.LessonWidth = newW
+			if lp := doc.Call("getElementById", "lesson-pane"); !lp.IsNull() {
+				lp.Get("style").Set("width", fmt.Sprintf("%dpx", newW))
+			}
+			app.syncSegmentedThumbs()
 		}
 		return nil
 	})
 	doc.Call("addEventListener", "pointermove", pointerMoveFn)
 
 	pointerUpFn := js.FuncOf(func(this js.Value, args []js.Value) any {
-		if !dragging {
+		if dragKind == "" {
 			return nil
 		}
-		dragging = false
-		if resizer := doc.Call("getElementById", "terminal-resizer"); !resizer.IsNull() {
-			resizer.Get("classList").Call("remove", "dragging")
+		dragKind = ""
+		for _, id := range []string{"terminal-resizer", "sidebar-resizer", "lesson-resizer"} {
+			if r := doc.Call("getElementById", id); !r.IsNull() {
+				r.Get("classList").Call("remove", "dragging")
+			}
 		}
+		doc.Get("body").Get("classList").Call("remove", "resizing-row", "resizing-col")
 		app.savePersistedState()
+		app.syncSegmentedThumbs()
 		return nil
 	})
 	doc.Call("addEventListener", "pointerup", pointerUpFn)
@@ -271,13 +352,23 @@ func (a *App) handleAction(el js.Value, ev js.Value) {
 	case "toggle-sidebar":
 		a.SidebarOpen = !a.SidebarOpen
 		sb := doc.Call("getElementById", "sidebar")
+		res := doc.Call("getElementById", "sidebar-resizer")
 		if !sb.IsNull() {
 			if a.SidebarOpen {
 				sb.Get("classList").Call("remove", "collapsed")
+				sb.Get("style").Set("width", fmt.Sprintf("%dpx", a.ClampSidebarWidth(a.SidebarWidth)))
+				if !res.IsNull() {
+					res.Get("classList").Call("remove", "hidden")
+				}
 			} else {
 				sb.Get("classList").Call("add", "collapsed")
+				sb.Get("style").Set("width", "0px")
+				if !res.IsNull() {
+					res.Get("classList").Call("add", "hidden")
+				}
 			}
 		}
+		a.syncSegmentedThumbs()
 		return
 
 	case "toggle-theme":
@@ -352,12 +443,12 @@ func (a *App) handleAction(el js.Value, ev js.Value) {
 
 	case "switch-tab":
 		a.ActiveTab = el.Call("getAttribute", "data-tab").String()
-		a.refreshWorkspace()
+		a.refreshWorkspaceBody()
 		return
 
 	case "diff-mode":
 		a.DiffMode = el.Call("getAttribute", "data-mode").String()
-		a.refreshWorkspace()
+		a.refreshDiffBody()
 		return
 
 	case "select-commit":
@@ -558,7 +649,21 @@ func (a *App) refreshAllPanels() {
 }
 
 func (a *App) refreshTopbar() {
-	setHTML("topbar", RenderTopbar(a))
+	setHTML("tb-left", RenderTopbarLeft(a))
+	setHTML("tb-right", RenderTopbarRight(a))
+	doc := js.Global().Get("document")
+	currBtn := doc.Call("querySelector", `#mode-segmented [data-action="mode-curriculum"]`)
+	repoBtn := doc.Call("querySelector", `#mode-segmented [data-action="mode-sandbox"]`)
+	if !currBtn.IsNull() && !repoBtn.IsNull() {
+		if a.Mode == "curriculum" {
+			currBtn.Get("classList").Call("add", "active")
+			repoBtn.Get("classList").Call("remove", "active")
+		} else {
+			currBtn.Get("classList").Call("remove", "active")
+			repoBtn.Get("classList").Call("add", "active")
+		}
+	}
+	a.syncSegmentedThumbs()
 }
 
 func (a *App) refreshSidebar() {
@@ -570,7 +675,61 @@ func (a *App) refreshLessonPane() {
 }
 
 func (a *App) refreshWorkspace() {
-	setHTML("workspace-canvas", RenderWorkspaceCanvas(a))
+	a.refreshWorkspaceBody()
+}
+
+func (a *App) refreshWorkspaceBody() {
+	doc := js.Global().Get("document")
+	btns := doc.Call("querySelectorAll", "#canvas-segmented .seg-btn")
+	for i := 0; i < btns.Length(); i++ {
+		btn := btns.Index(i)
+		if btn.Call("getAttribute", "data-tab").String() == a.ActiveTab {
+			btn.Get("classList").Call("add", "active")
+		} else {
+			btn.Get("classList").Call("remove", "active")
+		}
+	}
+	setHTML("files-conflict-badge", RenderFilesConflictBadge(a))
+	setHTML("canvas-status-pills", RenderCanvasStatus(a))
+	setHTML("canvas-body", RenderWorkspaceBody(a))
+	a.syncSegmentedThumbs()
+}
+
+func (a *App) refreshDiffBody() {
+	doc := js.Global().Get("document")
+	btns := doc.Call("querySelectorAll", "#diff-segmented .seg-btn")
+	for i := 0; i < btns.Length(); i++ {
+		btn := btns.Index(i)
+		if btn.Call("getAttribute", "data-mode").String() == a.DiffMode {
+			btn.Get("classList").Call("add", "active")
+		} else {
+			btn.Get("classList").Call("remove", "active")
+		}
+	}
+	setHTML("diff-content-body", RenderDiffBody(a))
+	a.syncSegmentedThumbs()
+}
+
+func (a *App) syncSegmentedThumbs() {
+	doc := js.Global().Get("document")
+	ctrls := doc.Call("querySelectorAll", ".segmented-control")
+	for i := 0; i < ctrls.Length(); i++ {
+		ctrl := ctrls.Index(i)
+		thumb := ctrl.Call("querySelector", ".seg-thumb")
+		active := ctrl.Call("querySelector", ".seg-btn.active")
+		if thumb.IsNull() || active.IsNull() {
+			continue
+		}
+		w := active.Get("offsetWidth").Int()
+		x := active.Get("offsetLeft").Int()
+		if w <= 0 {
+			continue
+		}
+		st := thumb.Get("style")
+		st.Set("transform", fmt.Sprintf("translateX(%dpx)", x))
+		st.Set("width", fmt.Sprintf("%dpx", w))
+		st.Set("opacity", "1")
+	}
 }
 
 func (a *App) refreshTerminal() {
@@ -659,6 +818,18 @@ func (a *App) loadPersistedState() {
 			a.TerminalHeight = a.ClampTerminalHeight(h)
 		}
 	}
+	sw := ls.Call("getItem", storageSidebarWidthKey)
+	if !sw.IsNull() && sw.String() != "" {
+		if w, err := strconv.Atoi(sw.String()); err == nil {
+			a.SidebarWidth = a.ClampSidebarWidth(w)
+		}
+	}
+	lw := ls.Call("getItem", storageLessonWidthKey)
+	if !lw.IsNull() && lw.String() != "" {
+		if w, err := strconv.Atoi(lw.String()); err == nil {
+			a.LessonWidth = a.ClampLessonWidth(w)
+		}
+	}
 	raw := ls.Call("getItem", storageCompletedKey)
 	if !raw.IsNull() && raw.String() != "" {
 		var saved map[string]bool
@@ -675,6 +846,8 @@ func (a *App) savePersistedState() {
 	}
 	ls.Call("setItem", storageThemeKey, a.Theme)
 	ls.Call("setItem", storageTermHeightKey, strconv.Itoa(a.ClampTerminalHeight(a.TerminalHeight)))
+	ls.Call("setItem", storageSidebarWidthKey, strconv.Itoa(a.ClampSidebarWidth(a.SidebarWidth)))
+	ls.Call("setItem", storageLessonWidthKey, strconv.Itoa(a.ClampLessonWidth(a.LessonWidth)))
 	if data, err := json.Marshal(a.Completed); err == nil {
 		ls.Call("setItem", storageCompletedKey, string(data))
 	}

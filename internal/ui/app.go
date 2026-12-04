@@ -48,7 +48,9 @@ type App struct {
 	Mode             string // "curriculum" | "sandbox"
 	Theme            string // "light" | "dark"
 	SidebarOpen      bool
+	SidebarWidth     int // px width when open (170..380)
 	SidebarQuery     string
+	LessonWidth      int // px width of article/lesson pane (240..640)
 	CurrentLessonIdx int
 	CurrentPresetID  string
 	Completed        map[string]bool
@@ -84,6 +86,8 @@ func NewApp() *App {
 		Mode:             "curriculum",
 		Theme:            "light",
 		SidebarOpen:      true,
+		SidebarWidth:     244,
+		LessonWidth:      336,
 		Completed:        make(map[string]bool),
 		ActiveTab:        "graph",
 		DiffMode:         "working",
@@ -151,6 +155,28 @@ func (a *App) ClampTerminalHeight(h int) int {
 		return 680
 	}
 	return h
+}
+
+// ClampSidebarWidth constrains the sidebar width to usable bounds.
+func (a *App) ClampSidebarWidth(w int) int {
+	if w < 170 {
+		return 170
+	}
+	if w > 380 {
+		return 380
+	}
+	return w
+}
+
+// ClampLessonWidth constrains the article/lesson pane width to usable bounds.
+func (a *App) ClampLessonWidth(w int) int {
+	if w < 240 {
+		return 240
+	}
+	if w > 640 {
+		return 640
+	}
+	return w
 }
 
 // CurrentLesson returns the active lesson (in curriculum mode).

@@ -15,6 +15,15 @@ func RenderShell(a *App) string {
 	if !a.SidebarOpen {
 		sidebarClass += " collapsed"
 	}
+	sidebarStyle := ""
+	sidebarResizerClass := "col-resizer"
+	if !a.SidebarOpen {
+		sidebarClass += " collapsed"
+		sidebarResizerClass += " hidden"
+	} else {
+		sidebarStyle = fmt.Sprintf("width:%dpx;", a.ClampSidebarWidth(a.SidebarWidth))
+	}
+	lessonStyle := fmt.Sprintf("width:%dpx;", a.ClampLessonWidth(a.LessonWidth))
 	shellClass := "macos-shell"
 	if a.TerminalMode == "full" {
 		shellClass += " terminal-fullscreen"
@@ -23,8 +32,10 @@ func RenderShell(a *App) string {
 	return fmt.Sprintf(`<div id="macos-shell" class="%s" data-theme="%s">
 	<header id="topbar" class="topbar">%s</header>
 	<div class="main-layout">
-		<aside id="sidebar" class="%s">%s</aside>
-		<section id="lesson-pane" class="lesson-pane">%s</section>
+		<aside id="sidebar" class="%s" style="%s">%s</aside>
+		<div id="sidebar-resizer" class="%s" title="Drag to resize sidebar"></div>
+		<section id="lesson-pane" class="lesson-pane" style="%s">%s</section>
+		<div id="lesson-resizer" class="col-resizer" title="Drag to resize article pane"></div>
 		<main id="workspace-column" class="workspace-column">
 			<section id="workspace-canvas" class="workspace-canvas">%s</section>
 			<div id="terminal-resizer" class="terminal-resizer %s" title="Drag to resize terminal">
@@ -62,7 +73,10 @@ func RenderShell(a *App) string {
 		html.EscapeString(a.Theme),
 		RenderTopbar(a),
 		sidebarClass,
+		sidebarStyle,
 		RenderSidebar(a),
+		sidebarResizerClass,
+		lessonStyle,
 		RenderLessonAndStatusPane(a),
 		RenderWorkspaceCanvas(a),
 		resizerVisibilityClass(a),
@@ -145,15 +159,22 @@ func ternary(cond bool, a, b string) string {
 	return b
 }
 
-// RenderTopbar renders the frosted macOS Sequoia unified toolbar.
-func RenderTopbar(a *App) string {
-	currActive := ""
-	repoActive := ""
-	if a.Mode == "curriculum" {
-		currActive = " active"
-	} else {
-		repoActive = " active"
-	}
+// RenderTopbarLeft renders the left section of the toolbar.
+func RenderTopbarLeft(a *App) string {
+	return fmt.Sprintf(`<button class="tb-icon-btn" data-action="toggle-sidebar" title="Toggle Sidebar">%s</button>
+		<div class="brand">
+			<span class="brand-mark">%s</span>
+			<span class="brand-name">LearnGit</span>
+		</div>
+		<span class="progress-pill" title="Completed curriculum lessons">%d / %d</span>`,
+		iconSidebar,
+		iconBranch,
+		a.CompletedCount(), len(a.Lessons),
+	)
+}
+
+// RenderTopbarRight renders the right section of the toolbar.
+func RenderTopbarRight(a *App) string {
 	themeIcon := iconMoon
 	themeLabel := "Dark"
 	if a.Theme == "dark" {
@@ -169,39 +190,42 @@ func RenderTopbar(a *App) string {
 	if a.Mode == "sandbox" || a.CurrentLesson().AllowRemoteActions || len(a.Repo.Remotes) > 0 {
 		teammateBtn = fmt.Sprintf(`<button class="tb-btn" data-action="simulate-push" title="Simulate a teammate pushing a commit to origin">%s<span>Simulate Push</span></button>`, iconCloud)
 	}
-
-	return fmt.Sprintf(`<div class="tb-left">
-		<button class="tb-icon-btn" data-action="toggle-sidebar" title="Toggle Sidebar">%s</button>
-		<div class="brand">
-			<span class="brand-mark">%s</span>
-			<span class="brand-name">LearnGit</span>
-		</div>
-		<span class="progress-pill" title="Completed curriculum lessons">%d / %d</span>
-	</div>
-	<div class="tb-center">
-		<div class="segmented-control" role="tablist">
-			<button class="seg-btn%s" data-action="mode-curriculum">Curriculum</button>
-			<button class="seg-btn%s" data-action="mode-sandbox">Repositories</button>
-		</div>
-	</div>
-	<div class="tb-right">
-		<span class="branch-pill" title="Current HEAD">%s<span>%s</span></span>
+	return fmt.Sprintf(`<span class="branch-pill" title="Current HEAD">%s<span>%s</span></span>
 		%s
 		<button class="tb-btn%s" data-action="term-toggle" title="Toggle Terminal (Ctrl+&#96;)">%s<span>Terminal</span></button>
 		<button class="tb-icon-btn" data-action="reset-lesson" title="Reset Repository">%s</button>
 		<button class="tb-btn" data-action="open-palette" title="Command Reference (⌘K)">%s<span>⌘K</span></button>
-		<button class="tb-icon-btn" data-action="toggle-theme" title="Switch to %s Appearance">%s</button>
-	</div>`,
-		iconSidebar,
-		iconBranch,
-		a.CompletedCount(), len(a.Lessons),
-		currActive, repoActive,
+		<button class="tb-icon-btn" data-action="toggle-theme" title="Switch to %s Appearance">%s</button>`,
 		iconBranch, html.EscapeString(branchLabel),
 		teammateBtn,
 		termActive, iconTerminal,
 		iconReset,
 		iconSearch,
 		themeLabel, themeIcon,
+	)
+}
+
+// RenderTopbar renders the frosted macOS Sequoia unified toolbar.
+func RenderTopbar(a *App) string {
+	currActive := ""
+	repoActive := ""
+	if a.Mode == "curriculum" {
+		currActive = " active"
+	} else {
+		repoActive = " active"
+	}
+	return fmt.Sprintf(`<div id="tb-left" class="tb-left">%s</div>
+	<div id="tb-center" class="tb-center">
+		<div id="mode-segmented" class="segmented-control" role="tablist">
+			<span class="seg-thumb" aria-hidden="true"></span>
+			<button class="seg-btn%s" data-action="mode-curriculum">Curriculum</button>
+			<button class="seg-btn%s" data-action="mode-sandbox">Repositories</button>
+		</div>
+	</div>
+	<div id="tb-right" class="tb-right">%s</div>`,
+		RenderTopbarLeft(a),
+		currActive, repoActive,
+		RenderTopbarRight(a),
 	)
 }
 
@@ -474,6 +498,42 @@ func badgeChar(k git.FileChangeKind) string {
 	}
 }
 
+// RenderCanvasStatus renders the right-side conflict/bisect pills in the workspace canvas header.
+func RenderCanvasStatus(a *App) string {
+	if a.Repo.Bisect != nil && a.Repo.Bisect.Active {
+		return fmt.Sprintf(`<span class="bisect-pill">Bisect Active (%s)</span>`, html.EscapeString(a.Repo.Bisect.Current))
+	} else if a.Repo.MergeHead != "" {
+		return `<span class="conflict-pill">Merge in Progress</span>`
+	}
+	return ""
+}
+
+// RenderFilesConflictBadge returns the conflict counter badge for the Files tab.
+func RenderFilesConflictBadge(a *App) string {
+	if len(a.Repo.Conflicts) > 0 {
+		return fmt.Sprintf(` <span class="tab-alert">%d</span>`, len(a.Repo.Conflicts))
+	}
+	return ""
+}
+
+// RenderWorkspaceBody renders the active tab body inside #canvas-body.
+func RenderWorkspaceBody(a *App) string {
+	switch a.ActiveTab {
+	case "graph":
+		return renderGraphTab(a)
+	case "files":
+		return renderFileEditorTab(a)
+	case "diff":
+		return renderDiffTab(a)
+	case "remote":
+		return renderRemoteTab(a)
+	case "reflog":
+		return renderReflogTab(a)
+	default:
+		return renderGraphTab(a)
+	}
+}
+
 // RenderWorkspaceCanvas renders the top tab bar and active visual canvas.
 func RenderWorkspaceCanvas(a *App) string {
 	tabs := []struct {
@@ -488,42 +548,24 @@ func RenderWorkspaceCanvas(a *App) string {
 	}
 
 	var tabHTML strings.Builder
-	tabHTML.WriteString(`<div class="canvas-header"><div class="segmented-control">`)
+	tabHTML.WriteString(`<div class="canvas-header"><div id="canvas-segmented" class="segmented-control"><span class="seg-thumb" aria-hidden="true"></span>`)
 	for _, t := range tabs {
 		act := ""
 		if a.ActiveTab == t.id {
 			act = " active"
 		}
 		badge := ""
-		if t.id == "files" && len(a.Repo.Conflicts) > 0 {
-			badge = fmt.Sprintf(` <span class="tab-alert">%d</span>`, len(a.Repo.Conflicts))
+		if t.id == "files" {
+			badge = `<span id="files-conflict-badge">` + RenderFilesConflictBadge(a) + `</span>`
 		}
 		fmt.Fprintf(&tabHTML, `<button class="seg-btn%s" data-action="switch-tab" data-tab="%s">%s%s</button>`,
 			act, t.id, html.EscapeString(t.label), badge)
 	}
-	tabHTML.WriteString(`</div>`)
+	tabHTML.WriteString(`</div><div id="canvas-status-pills">`)
+	tabHTML.WriteString(RenderCanvasStatus(a))
+	tabHTML.WriteString(`</div></div>`)
 
-	if a.Repo.Bisect != nil && a.Repo.Bisect.Active {
-		fmt.Fprintf(&tabHTML, `<span class="bisect-pill">Bisect Active (%s)</span>`, html.EscapeString(a.Repo.Bisect.Current))
-	} else if a.Repo.MergeHead != "" {
-		tabHTML.WriteString(`<span class="conflict-pill">Merge in Progress</span>`)
-	}
-	tabHTML.WriteString(`</div>`)
-
-	var body string
-	switch a.ActiveTab {
-	case "graph":
-		body = renderGraphTab(a)
-	case "files":
-		body = renderFileEditorTab(a)
-	case "diff":
-		body = renderDiffTab(a)
-	case "remote":
-		body = renderRemoteTab(a)
-	case "reflog":
-		body = renderReflogTab(a)
-	}
-	return tabHTML.String() + `<div class="canvas-body">` + body + `</div>`
+	return tabHTML.String() + `<div id="canvas-body" class="canvas-body">` + RenderWorkspaceBody(a) + `</div>`
 }
 
 func renderGraphTab(a *App) string {
@@ -642,26 +684,33 @@ func renderFileEditorTab(a *App) string {
 
 func renderDiffTab(a *App) string {
 	workAct, stageAct := "", ""
-	var oldTree, newTree map[string]string
 	if a.DiffMode == "staged" {
 		stageAct = " active"
+	} else {
+		workAct = " active"
+	}
+	return fmt.Sprintf(`<div class="diff-toolbar">
+		<div id="diff-segmented" class="segmented-control">
+			<span class="seg-thumb" aria-hidden="true"></span>
+			<button class="seg-btn%s" data-action="diff-mode" data-mode="working">Unstaged (Working vs Index)</button>
+			<button class="seg-btn%s" data-action="diff-mode" data-mode="staged">Staged (Index vs HEAD)</button>
+		</div>
+	</div><div id="diff-content-body" class="diff-content-body">%s</div>`, workAct, stageAct, RenderDiffBody(a))
+}
+
+// RenderDiffBody renders the diff cards or empty state for the active DiffMode.
+func RenderDiffBody(a *App) string {
+	var oldTree, newTree map[string]string
+	if a.DiffMode == "staged" {
 		oldTree = a.Repo.HeadTree()
 		newTree = a.Repo.Index
 	} else {
-		workAct = " active"
 		oldTree = a.Repo.Index
 		newTree = a.Repo.WorkingTree
 	}
 
 	diffs := git.ComputeTreeDiff(oldTree, newTree)
 	var sb strings.Builder
-	fmt.Fprintf(&sb, `<div class="diff-toolbar">
-		<div class="segmented-control">
-			<button class="seg-btn%s" data-action="diff-mode" data-mode="working">Unstaged (Working vs Index)</button>
-			<button class="seg-btn%s" data-action="diff-mode" data-mode="staged">Staged (Index vs HEAD)</button>
-		</div>
-	</div>`, workAct, stageAct)
-
 	if len(diffs) == 0 {
 		fmt.Fprintf(&sb, `<div class="empty-state"><div class="empty-icon">%s</div><div class="empty-title">No Differences</div><div class="empty-subtitle">Edit a file in Files or stage changes to inspect line-by-line diffs.</div></div>`, iconDiff)
 		return sb.String()

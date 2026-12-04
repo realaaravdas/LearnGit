@@ -231,16 +231,35 @@ code {
 	height: 13px;
 }
 
-/* Segmented Control (Apple Pill Track) */
+/* Segmented Control (Apple Sliding Pill Track) */
 .segmented-control {
+	position: relative;
 	display: inline-flex;
+	align-items: center;
 	background: var(--hover-pill);
 	padding: 2.5px;
 	border-radius: 8px;
 	gap: 2px;
 }
 
+.seg-thumb {
+	position: absolute;
+	top: 2.5px;
+	bottom: 2.5px;
+	left: 0;
+	border-radius: 6px;
+	background: var(--surface-elevated);
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.11), 0 0.5px 1px rgba(0, 0, 0, 0.06);
+	pointer-events: none;
+	z-index: 0;
+	opacity: 0;
+	transition: transform 0.28s var(--ease-spring), width 0.28s var(--ease-spring), opacity 0.15s ease;
+	will-change: transform, width;
+}
+
 .seg-btn {
+	position: relative;
+	z-index: 1;
 	border: none;
 	background: transparent;
 	color: var(--text-secondary);
@@ -252,14 +271,14 @@ code {
 	cursor: pointer;
 	white-space: nowrap;
 	flex-shrink: 0;
-	transition: all 0.18s var(--ease-spring);
+	transition: color 0.18s var(--ease-spring);
 }
 
 .seg-btn:hover { color: var(--text-primary); }
 .seg-btn.active {
-	background: var(--surface-elevated);
+	background: transparent;
 	color: var(--text-primary);
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.10), 0 0.5px 1px rgba(0, 0, 0, 0.06);
+	box-shadow: none;
 }
 
 /* Borderless macOS Toolbar Buttons */
@@ -366,12 +385,44 @@ code {
 	flex-shrink: 0;
 	background: var(--sidebar-bg);
 	backdrop-filter: blur(24px);
-	border-right: 1px solid var(--border-hairline);
 	display: flex;
 	flex-direction: column;
 	overflow: hidden;
 	transition: width 0.24s var(--ease-spring), opacity 0.2s;
 }
+
+/* Vertical Split-View Resizers */
+.col-resizer {
+	width: 7px;
+	margin: 0 -3px;
+	flex-shrink: 0;
+	cursor: col-resize;
+	position: relative;
+	z-index: 12;
+	user-select: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.col-resizer::before {
+	content: "";
+	width: 1px;
+	height: 100%;
+	background: var(--border-hairline);
+	transition: width 0.14s, background 0.14s;
+}
+
+.col-resizer:hover::before,
+.col-resizer.dragging::before {
+	width: 3px;
+	border-radius: 999px;
+	background: var(--accent);
+}
+
+body.resizing-col { cursor: col-resize; user-select: none; }
+body.resizing-row { cursor: row-resize; user-select: none; }
+body.resizing-col .sidebar { transition: none !important; }
 
 .sidebar.collapsed {
 	width: 0;
@@ -515,7 +566,6 @@ code {
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
-	border-right: 1px solid var(--border-hairline);
 }
 
 .card {
@@ -770,6 +820,13 @@ code {
 .bisect-pill { background: var(--orange-soft); color: var(--orange); }
 
 .canvas-body { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.canvas-body > * { animation: tabFadeIn 0.18s ease-out; }
+@keyframes tabFadeIn {
+	from { opacity: 0.6; transform: translateY(2px); }
+	to { opacity: 1; transform: translateY(0); }
+}
+
+.diff-content-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
 
 /* Commit Graph & Inspector */
 .graph-split { flex: 1; min-height: 0; display: flex; }
