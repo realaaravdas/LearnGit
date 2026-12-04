@@ -1,6 +1,6 @@
 # Binaries
 *.exe
-server
+/server
 learngit-server
 
 # OS / Editor
